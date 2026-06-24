@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>屠宰检疫完整操作流程 · 交互编辑器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --border: #dde1e6;
+    --text: #1a1d23;
+    --text-dim: #5a6272;
+    --text-sub: #8290a4;
+
+    --inspector: #e8550d;
+    --inspector-light: #fff5f0;
+    --inspector-border: #f5c6a8;
+    --inspector-badge: #fef0e6;
+    --inspector-badge-text: #c1470a;
+
+    --vet: #1a6cd4;
+    --vet-light: #f0f6ff;
+    --vet-border: #a8c8f0;
+    --vet-badge: #e8f1fc;
+    --vet-badge-text: #1454a8;
+
+    --accent: #2ba471;
+    --danger: #d93026;
+
+    --radius: 10px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+    --shadow-md: 0 2px 8px rgba(0,0,0,0.08);
+
+    --font: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    --font-mono: "SF Mono", "DM Mono", Menlo, Consolas, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.65;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page-title-wrap { text-align: center; padding: 36px 24px 6px; }
+  .page-title {
+    font-size: 26px; font-weight: 700; color: var(--text);
+    letter-spacing: 0.02em; cursor: text;
+    border-radius: 6px; padding: 6px 16px; margin: -6px -16px;
+    display: inline-block; outline: none; border: 2px solid transparent;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  .page-title:hover { background: rgba(0,0,0,0.02); }
+  .page-title:focus, .page-title.editing {
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(43,164,113,0.18);
+  }
+  .page-subtitle { font-size: 14px; color: var(--text-sub); margin-top: 4px; }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 14px 24px;
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(20px) saturate(1.5);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 10px 20px; border-radius: 8px;
+    font-size: 14px; font-weight: 500; font-family: var(--font);
+    cursor: pointer; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text);
+    transition: all 0.15s;
+    white-space: nowrap; user-select: none;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn:hover { box-shadow: var(--shadow-md); }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { background: #238b5f; }
+  .btn-count { font-size: 14px; color: var(--text-dim); background: var(--bg); padding: 4px 14px; border-radius: 14px; font-weight: 500; }
+  .btn-vet { border-color: var(--vet); color: var(--vet); }
+  .btn-vet:hover { background: var(--vet-light); }
+  .btn-inspector { border-color: var(--inspector); color: var(--inspector); }
+  .btn-inspector:hover { background: var(--inspector-light); }
+
+  .main-wrap { max-width: 1100px; margin: 0 auto; padding: 28px 32px 120px; }
+
+  .step-card {
+    position: relative; display: flex; gap: 0;
+    margin-bottom: 16px; border-radius: var(--radius-lg);
+    transition: transform 0.2s cubic-bezier(0.22,0.61,0.36,1), opacity 0.2s, box-shadow 0.2s;
+  }
+  .step-card.dragging { opacity: 0.3; transform: scale(0.96); }
+  .step-card.drag-over { box-shadow: 0 0 0 4px var(--accent); border-radius: var(--radius-lg); }
+
+  .drag-handle {
+    display: flex; align-items: center; justify-content: center;
+    width: 44px; flex-shrink: 0; cursor: grab;
+    color: var(--text-sub); font-size: 20px; letter-spacing: -4px;
+    opacity: 0.2; transition: opacity 0.15s;
+    user-select: none; border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+    writing-mode: vertical-lr; padding: 10px 0;
+  }
+  .step-card:hover .drag-handle { opacity: 0.75; }
+  .drag-handle:active { cursor: grabbing; }
+  .step-card.no-drag .drag-handle { display: none; }
+
+  .card-body {
+    flex: 1; min-width: 0; padding: 22px 28px;
+    border-radius: var(--radius-lg); border: 1px solid var(--border);
+    background: var(--surface); box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .card-body:hover { border-color: #c4cad3; box-shadow: var(--shadow-md); }
+  .step-card.inspector .card-body { border-left: 4px solid var(--inspector); background: var(--inspector-light); }
+  .step-card.vet .card-body { border-left: 4px solid var(--vet); background: var(--vet-light); }
+  .step-card.optional .card-body { border-left-style: dashed; opacity: 0.78; }
+
+  .card-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 12px; }
+  .step-num {
+    font-size: 15px; font-weight: 700; min-width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 6px; flex-shrink: 0;
+    background: var(--bg); color: var(--text-sub);
+    font-variant-numeric: tabular-nums;
+  }
+  .step-card.inspector .step-num { color: var(--inspector); background: var(--inspector-badge); }
+  .step-card.vet .step-num { color: var(--vet); background: var(--vet-badge); }
+  .step-num.fork-left { color: var(--vet); background: var(--vet-badge); border: 2px solid var(--vet-border); }
+  .step-num.fork-right { color: var(--inspector); background: var(--inspector-badge); border: 2px solid var(--inspector-border); }
+
+  .card-title-row { flex: 1; min-width: 0; }
+  .step-title { font-size: 18px; font-weight: 700; color: var(--text); line-height: 1.5; }
+  .step-card.inspector .step-title { color: #4a1806; }
+  .step-card.vet .step-title { color: #071e3d; }
+
+  .badge-row { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 7px; }
+  .badge {
+    font-size: 13px; padding: 5px 14px; border-radius: 14px;
+    font-weight: 600; letter-spacing: 0.02em;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .badge.inspector { background: var(--inspector-badge); color: var(--inspector-badge-text); }
+  .badge.vet { background: var(--vet-badge); color: var(--vet-badge-text); }
+  .badge.app { background: #e8f5e9; color: #1b7a3d; }
+  .badge.pc { background: #e3eefe; color: #154f8a; }
+  .badge.both { background: #f3e8fd; color: #6128a0; }
+  .badge.chain { background: #fff8e1; color: #8b6d0b; }
+
+  .step-menu {
+    font-size: 13px; font-family: var(--font-mono);
+    padding: 6px 14px; border-radius: 6px; margin-bottom: 10px;
+    display: inline-block;
+    background: var(--bg); color: var(--text-dim);
+    letter-spacing: 0.02em; font-weight: 500;
+  }
+  .step-card.inspector .step-menu { background: rgba(232,85,13,0.06); color: #8b4018; }
+  .step-card.vet .step-menu { background: rgba(26,108,212,0.06); color: #1a4f8a; }
+
+  .step-desc { font-size: 15px; color: var(--text-dim); line-height: 1.75; }
+
+  .delete-btn {
+    position: absolute; top: 12px; right: 12px;
+    width: 34px; height: 34px; border-radius: 50%;
+    border: none; background: transparent; color: var(--text-sub);
+    font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.15s, background 0.15s, color 0.15s;
+  }
+  .step-card:hover .delete-btn { opacity: 0.55; }
+  .delete-btn:hover { opacity: 1; background: #fde8e8; color: var(--danger); }
+
+  .editable {
+    cursor: text; border-radius: 4px; padding: 2px 5px; margin: -2px -5px;
+    transition: background 0.1s; outline: none; border: 2px solid transparent;
+  }
+  .editable:hover { background: rgba(0,0,0,0.03); }
+  .editable:focus, .editable.editing {
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(43,164,113,0.2);
+    cursor: text;
+  }
+
+  .fork-indicator {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    margin: 28px 0 20px; padding: 20px 24px 22px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, #f0f6ff 0%, #fff5f0 100%);
+    border: 2px dashed #c4cad3;
+  }
+  .fork-indicator .fork-label { font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: 0.04em; }
+  .fork-indicator .fork-desc { font-size: 13px; color: var(--text-sub); }
+
+  .fork-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-bottom: 8px; }
+  .fork-col {
+    display: flex; flex-direction: column; gap: 10px;
+    border-radius: var(--radius-lg);
+    padding: 18px 18px 22px; min-height: 80px;
+  }
+  .fork-col.left { background: #f4f8fd; border: 2px dashed var(--vet-border); }
+  .fork-col.right { background: #fef7f3; border: 2px dashed var(--inspector-border); }
+  .fork-col-header {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; margin-bottom: 4px; padding: 0 4px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .fork-col.left .fork-col-header { color: var(--vet-badge-text); }
+  .fork-col.right .fork-col-header { color: var(--inspector-badge-text); }
+  .fork-col-header .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .fork-col.left .dot { background: var(--vet); }
+  .fork-col.right .dot { background: var(--inspector); }
+  .fork-col .step-card { margin-bottom: 8px; }
+  .fork-col .step-card .card-body { padding: 18px 22px; }
+
+  .merge-indicator {
+    display: flex; align-items: center; gap: 14px;
+    margin: 16px 0 24px; padding: 10px 22px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, #f4f8fd 0%, #fef7f3 100%);
+    border: 2px dashed #c4cad3;
+  }
+  .merge-indicator .merge-label { font-size: 14px; font-weight: 700; color: var(--text-sub); letter-spacing: 0.04em; }
+
+  .section-divider {
+    display: flex; align-items: center; gap: 18px; margin: 40px 0 22px 56px;
+  }
+  .section-divider span { font-size: 13px; font-weight: 700; color: var(--text-sub); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+  .section-divider .line {
+    flex: 1; height: 2px;
+    background: repeating-linear-gradient(90deg, var(--border) 0, var(--border) 8px, transparent 8px, transparent 12px);
+  }
+
+  .toast {
+    position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%);
+    background: #1a1d23; border: 1px solid #333;
+    padding: 12px 28px; border-radius: 24px; font-size: 15px; font-weight: 500;
+    color: #fff; z-index: 200;
+    animation: toastIn 0.25s cubic-bezier(0.22,0.61,0.36,1), toastOut 0.2s 1.8s cubic-bezier(0.55,0.06,0.68,0.19) forwards;
+    pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+  @keyframes toastOut { to { opacity: 0; transform: translateX(-50%) translateY(10px); } }
+
+  @media print {
+    .toolbar, .drag-handle, .delete-btn, .section-divider, .fork-indicator, .merge-indicator, .page-title-wrap { display: none !important; }
+    .step-card { break-inside: avoid; margin-bottom: 10px; }
+    .card-body { border: 2px solid #ccc !important; background: #fff !important; box-shadow: none !important; }
+    .step-card.inspector .card-body, .step-card.vet .card-body { border-left: 4px solid #999 !important; }
+    .fork-grid { display: block; }
+    .fork-col { border: 2px dashed #ccc !important; background: none !important; margin-bottom: 16px; }
+    body { background: #fff; color: #222; }
+  }
+
+  @media (max-width: 800px) {
+    .main-wrap { padding: 16px 10px 100px; }
+    .fork-grid { grid-template-columns: 1fr; gap: 12px; }
+    .card-body { padding: 14px 16px; }
+    .drag-handle { width: 34px; font-size: 16px; }
+    .toolbar { padding: 10px 12px; gap: 8px; }
+    .btn { padding: 8px 14px; font-size: 12px; }
+    .page-title { font-size: 20px; }
+    .step-title { font-size: 16px; }
+    .step-desc { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-title-wrap">
+  <div class="page-title" id="mainTitle">屠宰检疫完整操作流程 · 内蒙古牧运通</div>
+  <div class="page-subtitle">抓住 ⋮⋮ 拖拽排序 · 双击文字内联编辑 · 双击徽章切换角色/操作端</div>
+</div>
+
+<div class="toolbar" id="toolbar">
+  <span class="btn-count" id="stepCount">19 步</span>
+  <button class="btn" onclick="App.addStep('main')">+ 主线</button>
+  <button class="btn btn-vet" onclick="App.addStep('left')">+ 官方兽医</button>
+  <button class="btn btn-inspector" onclick="App.addStep('right')">+ 检验员</button>
+  <button class="btn" onclick="App.exportPNG()">PNG</button>
+  <button class="btn" onclick="App.exportPDF()">PDF</button>
+  <button class="btn" onclick="App.reset()">重置</button>
+</div>
+
+<div class="main-wrap" id="mainWrap"></div>
+
+<script>
+var App = (function() {
+  'use strict';
+
+  var DEFAULT_STEPS = [
+    { id:'s1',  role:'inspector', title:'非瘟自检', device:'app', deviceLabel:'APP', menu:'首页 → 非瘟自检', desc:'输入检疫证号→解析→选全检/采样类型→先提交"检测中"；报告出来后回填阴性/阳性并上传照片签字', source:'', note:'', chain:'', optional:false },
+    { id:'s2',  role:'inspector', title:'瘦肉精自检', device:'app', deviceLabel:'APP', menu:'首页 → 瘦肉精自检', desc:'录入盐酸克伦特罗/莱克多巴胺/沙丁胺醇（阴性/阳性）→上传检测照片→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s3',  role:'inspector', title:'进场登记（毛重、编号）', device:'app', deviceLabel:'APP', menu:'首页 → 进厂登记', desc:'点击"选择"关联非瘟自检批次→自动带出检疫证号/货主/来源/数量→拍动物检疫证及车辆照片→填合格/不合格/死畜数量及耳标→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s4',  role:'vet',       title:'进场审核', device:'app', deviceLabel:'APP', menu:'首页 → 进厂审核', desc:'查看进场登记详情→核对检疫证号/货主/数量/耳标/临床情况→无误后签字通过', source:'', note:'', chain:'检验员进场登记后触发', optional:false },
+    { id:'s5',  role:'inspector', title:'宰前巡检', device:'app', deviceLabel:'APP', menu:'首页 → 宰前巡检', desc:'选择动物种类→巡栏（未发现异常/发现异常）→拍巡检照片→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s6',  role:'vet',       title:'宰前检查', device:'app', deviceLabel:'APP', menu:'首页 → 宰前检查', desc:'选巡栏情况→未发现异常则拍照上传；发现异常则录入进厂批次等信息→签字提交', source:'', note:'', chain:'检验员宰前巡检后触发', optional:false },
+    { id:'s7',  role:'inspector', title:'检疫申报', device:'app', deviceLabel:'APP', menu:'首页 → 检疫申报', desc:'选择动物种类→申报数量（可填"数量待定"）→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s8',  role:'vet',       title:'申报受理', device:'app', deviceLabel:'APP', menu:'首页 → 申报受理', desc:'查看检疫申报详情→确认屠宰信息→选受理/不予受理→选是否回收耳标→签字提交', source:'', note:'', chain:'检验员检疫申报后触发', optional:false },
+    { id:'s9',  role:'inspector', title:'送宰', device:'both', deviceLabel:'APP / PC', menu:'APP:首页→送宰 ｜ PC:销售管理→送宰', desc:'选择准宰批号/进厂批次→填送宰数量→提交（出证额度由此确定）', source:'', note:'', chain:'', optional:false },
+    { id:'s10', role:'vet',       title:'同步检疫', device:'app', deviceLabel:'APP', menu:'首页 → 同步检疫', desc:'头蹄部检查（鼻唇镜/齿龈/淋巴结）→内脏检查（心/肺/肝/胃肠/脾/肾）→上传照片→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s11', role:'inspector', title:'肉品检验', device:'app', deviceLabel:'APP', menu:'首页 → 肉品检验', desc:'填检验数量/合格数量/不合格数量/不可食用数量→可选转库存→上传照片→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s11b', role:'inspector', title:'签发肉凭证', device:'app', deviceLabel:'APP', menu:'首页 → 签发肉凭证', desc:'肉品检验合格后→选准宰批号→填签发数量→系统生成肉品品质检验合格证→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s12', role:'vet',       title:'检疫出证（一般出证）', device:'pc', deviceLabel:'PC', menu:'屠宰检疫 → 检疫出证', desc:'选准宰批号→填产品名称/货主/数量/目的地/运载方式→出证并打印。', source:'', note:'', chain:'', optional:false },
+    { id:'s13', role:'inspector', title:'要货申请（快速出证申请）', device:'pc', deviceLabel:'PC', menu:'销售管理 → 出证申请', desc:'选择准宰批号/批发商→填零售商/产品/数量/到达地点→提交出证申请', source:'', note:'', chain:'', optional:false },
+    { id:'s14', role:'vet',       title:'快速出证', device:'pc', deviceLabel:'PC', menu:'屠宰检疫 → 快速出证', desc:'查询出证信息无误→勾选单据直接出证（对应检验员已完成快速出证申请时使用）', source:'', note:'', chain:'', optional:false },
+    { id:'s15', role:'inspector', title:'肉品证打印', device:'pc', deviceLabel:'PC', menu:'销售管理 → 肉品证打印', desc:'按证书类型/证号/批发商/时间等检索→预览→打印肉品品质检验合格证（含企业肉品检验印章+动态二维码）', source:'', note:'', chain:'', optional:false },
+    { id:'s16', role:'inspector', title:'无害化申请', device:'app', deviceLabel:'APP', menu:'首页 → 无害化申请', desc:'肉品检验后将不合格/不可食用部分做无害化申请→选处理原因→填数量/方式（焚烧等）→拍照→签字提交', source:'', note:'', chain:'', optional:false },
+    { id:'s17', role:'vet',       title:'无害化审核', device:'app', deviceLabel:'APP', menu:'首页 → 无害化审核', desc:'查看无害化申请详情→录入处理依据及处理意见→签字提交→生成检疫处理通知单', source:'', note:'', chain:'', optional:false },
+    { id:'so1', role:'vet',       title:'非瘟抽检（选做）', device:'app', deviceLabel:'APP', menu:'首页 → 非瘟抽检', desc:'驻场官方兽医操作，做法同非瘟自检', source:'', note:'', chain:'', optional:true },
+    { id:'so2', role:'vet',       title:'瘦肉精抽检（选做）', device:'app', deviceLabel:'APP', menu:'首页 → 瘦肉精抽检', desc:'驻场官方兽医操作，做法同瘦肉精自检', source:'', note:'', chain:'', optional:true },
+  ];
+
+  var steps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
+  var dragIdx = -1, dragOverIdx = -1;
+
+  function uid() { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  function save() { localStorage.setItem('slaughter-flow-steps', JSON.stringify(steps)); }
+  function load() {
+    var raw = localStorage.getItem('slaughter-flow-steps');
+    if (raw) {
+      try { steps = JSON.parse(raw); } catch(e) { steps = JSON.parse(JSON.stringify(DEFAULT_STEPS)); }
+    }
+    if (!steps || !steps.length) steps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
+  }
+
+  function findForkBoundary() {
+    var forkStart = -1, forkEnd = -1;
+    for (var i = 0; i < steps.length; i++) {
+      if (!steps[i].optional && (steps[i].title.indexOf('送宰') !== -1 || steps[i].id === 's9')) forkStart = i;
+      if (!steps[i].optional && (steps[i].title.indexOf('无害化审核') !== -1 || steps[i].id === 's17')) forkEnd = i;
+    }
+    if (forkStart === -1 || forkEnd === -1 || forkStart >= forkEnd) return null;
+    var left = [], right = [];
+    for (var i = forkStart + 1; i < forkEnd; i++) {
+      if (steps[i].optional) continue;
+      if (steps[i].role === 'vet') left.push(steps[i]);
+      else right.push(steps[i]);
+    }
+    return { forkStart: forkStart, forkEnd: forkEnd, leftSteps: left, rightSteps: right };
+  }
+
+  function countSteps() {
+    var m = 0, o = 0;
+    steps.forEach(function(s) { if (s.optional) o++; else m++; });
+    document.getElementById('stepCount').textContent = (m + o) + ' 步';
+  }
+
+  /* ── Card builder (no event binding — delegate is used) ── */
+  function makeCard(s, idx, numLabel, numClass, draggable) {
+    var card = document.createElement('div');
+    card.className = 'step-card ' + s.role + (s.optional ? ' optional' : '') + (draggable ? '' : ' no-drag');
+    card.dataset.idx = idx;
+    card.dataset.id = s.id;
+
+    if (draggable) {
+      card.draggable = true;
+      card.addEventListener('dragstart', onDragStart);
+      card.addEventListener('dragend', onDragEnd);
+      card.addEventListener('dragover', onDragOver);
+      card.addEventListener('dragleave', onDragLeave);
+      card.addEventListener('drop', onDrop);
+    }
+
+    var handle = document.createElement('div');
+    handle.className = 'drag-handle';
+    handle.innerHTML = draggable ? '⋮⋮' : '';
+    card.appendChild(handle);
+
+    var body = document.createElement('div');
+    body.className = 'card-body';
+
+    var header = document.createElement('div');
+    header.className = 'card-header';
+
+    var numEl = document.createElement('span');
+    numEl.className = 'step-num' + (numClass ? ' ' + numClass : '');
+    numEl.textContent = numLabel;
+    header.appendChild(numEl);
+
+    var titleRow = document.createElement('div');
+    titleRow.className = 'card-title-row';
+
+    var titleEl = document.createElement('div');
+    titleEl.className = 'step-title editable';
+    titleEl.textContent = s.title;
+    titleEl.dataset.field = 'title';
+    titleEl.dataset.id = s.id;
+    titleRow.appendChild(titleEl);
+
+    var badges = document.createElement('div');
+    badges.className = 'badge-row';
+
+    var roleBadge = document.createElement('span');
+    roleBadge.className = 'badge ' + s.role;
+    roleBadge.textContent = s.role === 'inspector' ? '兽医卫生检验员' : '驻场官方兽医';
+    roleBadge.dataset.field = 'role';
+    roleBadge.dataset.id = s.id;
+    roleBadge.dataset.toggle = 'role';
+    badges.appendChild(roleBadge);
+
+    var devBadge = document.createElement('span');
+    devBadge.className = 'badge ' + s.device;
+    devBadge.textContent = s.deviceLabel || s.device;
+    devBadge.dataset.field = 'device';
+    devBadge.dataset.id = s.id;
+    devBadge.dataset.toggle = 'device';
+    badges.appendChild(devBadge);
+
+    if (s.chain) {
+      var chainBadge = document.createElement('span');
+      chainBadge.className = 'badge chain editable';
+      chainBadge.textContent = '↳ ' + s.chain;
+      chainBadge.dataset.field = 'chain';
+      chainBadge.dataset.id = s.id;
+      badges.appendChild(chainBadge);
+    }
+    titleRow.appendChild(badges);
+    header.appendChild(titleRow);
+    body.appendChild(header);
+
+    var menuEl = document.createElement('div');
+    menuEl.className = 'step-menu editable';
+    menuEl.textContent = s.menu;
+    menuEl.dataset.field = 'menu';
+    menuEl.dataset.id = s.id;
+    body.appendChild(menuEl);
+
+    var descEl = document.createElement('div');
+    descEl.className = 'step-desc editable';
+    descEl.textContent = s.desc;
+    descEl.dataset.field = 'desc';
+    descEl.dataset.id = s.id;
+    body.appendChild(descEl);
+
+    var delBtn = document.createElement('button');
+    delBtn.className = 'delete-btn';
+    delBtn.innerHTML = '×';
+    delBtn.title = '删除步骤';
+    delBtn.addEventListener('click', function(e) { e.stopPropagation(); deleteStep(s.id); });
+    body.appendChild(delBtn);
+
+    card.appendChild(body);
+    return card;
+  }
+
+  /* ── Drag-and-drop ── */
+  function onDragStart(e) { dragIdx = parseInt(e.currentTarget.dataset.idx); e.currentTarget.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); }
+  function onDragEnd(e) { e.currentTarget.classList.remove('dragging'); clearDragOver(); dragIdx = -1; dragOverIdx = -1; }
+  function onDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; var idx = parseInt(e.currentTarget.dataset.idx); if (idx !== dragOverIdx) { clearDragOver(); dragOverIdx = idx; if (idx !== dragIdx) e.currentTarget.classList.add('drag-over'); } }
+  function onDragLeave(e) { if (parseInt(e.currentTarget.dataset.idx) === dragOverIdx) { e.currentTarget.classList.remove('drag-over'); dragOverIdx = -1; } }
+  function clearDragOver() { var els = document.querySelectorAll('.step-card.drag-over'); for (var i = 0; i < els.length; i++) els[i].classList.remove('drag-over'); }
+
+  function onDrop(e) {
+    e.preventDefault(); e.stopPropagation();
+    e.currentTarget.classList.remove('drag-over');
+    var fromIdx = dragIdx, toIdx = parseInt(e.currentTarget.dataset.idx);
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) { dragIdx = -1; dragOverIdx = -1; return; }
+    var fromStep = steps[fromIdx], toStep = steps[toIdx];
+    if (fromStep.optional !== toStep.optional) fromStep.optional = toStep.optional;
+    if (!fromStep.optional && !toStep.optional && fromStep.role !== toStep.role) fromStep.role = toStep.role;
+    steps.splice(fromIdx, 1);
+    steps.splice(fromIdx < toIdx ? toIdx - 1 : toIdx, 0, fromStep);
+    dragIdx = -1; dragOverIdx = -1;
+    render(); toast('顺序已更新');
+  }
+
+  function onForkColDrop(e) {
+    e.preventDefault();
+    if (dragIdx < 0) return;
+    var targetRole = e.currentTarget.dataset.roleTarget;
+    var fromStep = steps[dragIdx];
+    if (fromStep.role === targetRole) return;
+    fromStep.role = targetRole;
+    save(); render();
+    toast('已移至: ' + (targetRole === 'vet' ? '驻场官方兽医' : '兽医卫生检验员'));
+    dragIdx = -1; dragOverIdx = -1;
+  }
+
+  /* ── Inline edit (called via delegate) ── */
+  function startEdit(el) {
+    if (el.contentEditable === 'true') return;
+    var field = el.dataset.field, id = el.dataset.id;
+    var step = null;
+    for (var i = 0; i < steps.length; i++) { if (steps[i].id === id) { step = steps[i]; break; } }
+    if (!step) return;
+    var orig = step[field] || '';
+    el.contentEditable = 'true';
+    el.classList.add('editing');
+    el.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    function finish(doSave) {
+      el.contentEditable = 'false';
+      el.classList.remove('editing');
+      el.removeEventListener('blur', onBlur);
+      el.removeEventListener('keydown', onKey);
+      if (doSave) {
+        var val = el.textContent.trim();
+        if (val && val !== orig) { step[field] = val; save(); toast('已保存'); if (field === 'role' || field === 'device') render(); }
+        else if (!val) el.textContent = orig;
+      } else {
+        el.textContent = orig;
+      }
+    }
+    function onBlur() { finish(true); }
+    function onKey(ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); finish(true); }
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+    }
+    el.addEventListener('blur', onBlur);
+    el.addEventListener('keydown', onKey);
+  }
+
+  /* ── Toggle handlers (called via delegate) ── */
+  function toggleRole(el) {
+    var id = el.dataset.id;
+    var step = null;
+    for (var i = 0; i < steps.length; i++) { if (steps[i].id === id) { step = steps[i]; break; } }
+    if (!step) return;
+    step.role = step.role === 'inspector' ? 'vet' : 'inspector';
+    save(); render();
+    toast('已切换: ' + (step.role === 'vet' ? '驻场官方兽医' : '兽医卫生检验员'));
+  }
+
+  function toggleDevice(el) {
+    var id = el.dataset.id;
+    var step = null;
+    for (var i = 0; i < steps.length; i++) { if (steps[i].id === id) { step = steps[i]; break; } }
+    if (!step) return;
+    var devs = ['app', 'pc', 'both'], labels = {app:'APP', pc:'PC', both:'APP / PC'};
+    var cur = devs.indexOf(step.device);
+    step.device = devs[(cur + 1) % 3];
+    step.deviceLabel = labels[step.device];
+    save(); render();
+    toast('操作端: ' + labels[step.device]);
+  }
+
+  /* ── Event Delegation ── */
+  function setupDelegation() {
+    var wrap = document.getElementById('mainWrap');
+
+    // Remove old listener then re-add to ensure clean state
+    wrap.removeEventListener('dblclick', onWrapDblClick);
+    wrap.addEventListener('dblclick', onWrapDblClick);
+
+    // Fork-column drops
+    var leftCols = wrap.querySelectorAll('.fork-col.left');
+    var rightCols = wrap.querySelectorAll('.fork-col.right');
+    for (var i = 0; i < leftCols.length; i++) {
+      leftCols[i].addEventListener('dragover', function(e) { e.preventDefault(); });
+      leftCols[i].addEventListener('drop', onForkColDrop);
+    }
+    for (var j = 0; j < rightCols.length; j++) {
+      rightCols[j].addEventListener('dragover', function(e) { e.preventDefault(); });
+      rightCols[j].addEventListener('drop', onForkColDrop);
+    }
+  }
+
+  function onWrapDblClick(e) {
+    var target = e.target;
+    // Check if we hit an editable element
+    if (target.classList.contains('editable')) {
+      e.stopPropagation();
+      startEdit(target);
+      return;
+    }
+    // Check if we hit a toggle badge
+    if (target.classList.contains('badge') && target.dataset.toggle) {
+      e.stopPropagation();
+      if (target.dataset.toggle === 'role') toggleRole(target);
+      else if (target.dataset.toggle === 'device') toggleDevice(target);
+      return;
+    }
+  }
+
+  /* ── Add / Delete / Reset ── */
+  function addStep(target) {
+    var s = {
+      id: uid(), role: 'inspector', title: '新步骤',
+      device: 'app', deviceLabel: 'APP', menu: '菜单路径',
+      desc: '双击此处编辑描述', source: '', note: '', chain: '', optional: false
+    };
+    if (target === 'left') {
+      s.role = 'vet';
+      var f = findForkBoundary();
+      if (f && f.leftSteps.length > 0) {
+        steps.splice(steps.indexOf(f.leftSteps[f.leftSteps.length - 1]) + 1, 0, s);
+      } else { steps.push(s); }
+    } else if (target === 'right') {
+      s.role = 'inspector';
+      var f = findForkBoundary();
+      if (f && f.rightSteps.length > 0) {
+        steps.splice(steps.indexOf(f.rightSteps[f.rightSteps.length - 1]) + 1, 0, s);
+      } else { steps.push(s); }
+    } else {
+      var fo = -1;
+      for (var i = 0; i < steps.length; i++) { if (steps[i].optional) { fo = i; break; } }
+      if (fo >= 0) steps.splice(fo, 0, s); else steps.push(s);
+    }
+    render();
+    toast('已添加: ' + s.title);
+    setTimeout(function() {
+      var c = document.querySelector('[data-id="' + s.id + '"]');
+      if (c) {
+        c.scrollIntoView({behavior: 'smooth', block: 'center'});
+        var t = c.querySelector('.editable[data-field="title"]');
+        if (t) {
+          var ev = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+          t.dispatchEvent(ev);
+        }
+      }
+    }, 300);
+  }
+
+  function deleteStep(id) {
+    if (steps.length <= 1) { toast('至少保留一个步骤'); return; }
+    var s = null;
+    for (var i = 0; i < steps.length; i++) { if (steps[i].id === id) { s = steps[i]; break; } }
+    if (!s) return;
+    steps = steps.filter(function(x) { return x.id !== id; });
+    render();
+    toast('已删除: ' + s.title);
+  }
+
+  function resetSteps() {
+    steps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
+    localStorage.removeItem('slaughter-flow-steps');
+    render();
+    toast('已恢复默认');
+  }
+
+  /* ── Export ── */
+  function exportPNG() {
+    toast('正在生成 PNG...');
+    var handles = document.querySelectorAll('.drag-handle');
+    var delBtns = document.querySelectorAll('.delete-btn');
+    handles.forEach(function(el) { el.style.display = 'none'; });
+    delBtns.forEach(function(el) { el.style.display = 'none'; });
+    html2canvas(document.getElementById('mainWrap'), {
+      backgroundColor: '#f4f5f7', scale: 2, useCORS: true, logging: false
+    }).then(function(canvas) {
+      var a = document.createElement('a');
+      a.download = '屠宰检疫完整操作流程.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      toast('PNG 已下载');
+      handles.forEach(function(el) { el.style.display = ''; });
+      delBtns.forEach(function(el) { el.style.display = ''; });
+    }).catch(function() {
+      toast('导出失败');
+      handles.forEach(function(el) { el.style.display = ''; });
+      delBtns.forEach(function(el) { el.style.display = ''; });
+    });
+  }
+  function exportPDF() { window.print(); }
+
+  /* ── Toast ── */
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() { t.remove(); }, 2200);
+  }
+
+  /* ── Render ── */
+  function render() {
+    var wrap = document.getElementById('mainWrap');
+    wrap.innerHTML = '';
+
+    var fork = findForkBoundary();
+    var optionalSteps = steps.filter(function(s) { return s.optional; });
+    var globalNum = 0;
+
+    if (fork) {
+      for (var i = 0; i <= fork.forkStart; i++) {
+        if (steps[i].optional) continue;
+        globalNum++;
+        wrap.appendChild(makeCard(steps[i], i, String(globalNum), null, true));
+      }
+
+      var forkInd = document.createElement('div');
+      forkInd.className = 'fork-indicator';
+      forkInd.innerHTML =
+        '<svg width="160" height="50" viewBox="0 0 160 50" style="display:block;">' +
+          '<line x1="80" y1="6" x2="80" y2="20" stroke="#c4cad3" stroke-width="2.5"/>' +
+          '<line x1="20" y1="46" x2="80" y2="20" stroke="#1a6cd4" stroke-width="2.5"/>' +
+          '<line x1="140" y1="46" x2="80" y2="20" stroke="#e8550d" stroke-width="2.5"/>' +
+          '<polygon points="20,46 27,38 29,46" fill="#1a6cd4"/>' +
+          '<polygon points="140,46 133,38 131,46" fill="#e8550d"/>' +
+        '</svg>';
+      wrap.appendChild(forkInd);
+
+      var grid = document.createElement('div');
+      grid.className = 'fork-grid';
+
+      var leftCol = document.createElement('div');
+      leftCol.className = 'fork-col left';
+      leftCol.dataset.roleTarget = 'vet';
+      leftCol.innerHTML = '<div class="fork-col-header"><span class="dot"></span>驻场官方兽医</div>';
+      for (var li = 0; li < fork.leftSteps.length; li++) {
+        var ls = fork.leftSteps[li];
+        leftCol.appendChild(makeCard(ls, steps.indexOf(ls), 'L' + (li + 1), 'fork-left', true));
+      }
+      grid.appendChild(leftCol);
+
+      var rightCol = document.createElement('div');
+      rightCol.className = 'fork-col right';
+      rightCol.dataset.roleTarget = 'inspector';
+      rightCol.innerHTML = '<div class="fork-col-header"><span class="dot"></span>兽医卫生检验员</div>';
+      for (var ri = 0; ri < fork.rightSteps.length; ri++) {
+        var rs = fork.rightSteps[ri];
+        rightCol.appendChild(makeCard(rs, steps.indexOf(rs), 'R' + (ri + 1), 'fork-right', true));
+      }
+      grid.appendChild(rightCol);
+
+      wrap.appendChild(grid);
+
+      var mergeInd = document.createElement('div');
+      mergeInd.className = 'merge-indicator';
+      mergeInd.innerHTML = '<span class="merge-label">汇合 · 无害化审核</span>';
+      wrap.appendChild(mergeInd);
+
+      for (var j = fork.forkEnd; j < steps.length; j++) {
+        if (steps[j].optional) continue;
+        globalNum++;
+        wrap.appendChild(makeCard(steps[j], j, String(globalNum), null, true));
+      }
+    } else {
+      for (var k = 0; k < steps.length; k++) {
+        if (steps[k].optional) continue;
+        globalNum++;
+        wrap.appendChild(makeCard(steps[k], k, String(globalNum), null, true));
+      }
+    }
+
+    if (optionalSteps.length > 0) {
+      var div = document.createElement('div');
+      div.className = 'section-divider';
+      div.innerHTML = '<span>选做操作</span><div class="line"></div>';
+      wrap.appendChild(div);
+      for (var oi = 0; oi < optionalSteps.length; oi++) {
+        wrap.appendChild(makeCard(optionalSteps[oi], steps.indexOf(optionalSteps[oi]), '—', null, true));
+      }
+    }
+
+    countSteps();
+    save();
+    setupDelegation();
+  }
+
+  /* ── Init ── */
+  load();
+  render();
+
+  // Main title editing
+  var mainTitle = document.getElementById('mainTitle');
+  var savedTitle = localStorage.getItem('slaughter-flow-title');
+  if (savedTitle) mainTitle.textContent = savedTitle;
+
+  mainTitle.addEventListener('dblclick', function(e) {
+    e.stopPropagation();
+    var el = e.currentTarget;
+    if (el.contentEditable === 'true') return;
+    var orig = el.textContent.trim();
+    el.contentEditable = 'true';
+    el.classList.add('editing');
+    el.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    function finish(save_) {
+      el.contentEditable = 'false';
+      el.classList.remove('editing');
+      el.removeEventListener('blur', onBlur);
+      el.removeEventListener('keydown', onKey);
+      if (save_) {
+        var v = el.textContent.trim();
+        if (v && v !== orig) {
+          localStorage.setItem('slaughter-flow-title', v);
+          document.title = v + ' · 交互编辑器';
+          toast('标题已更新');
+        } else if (!v) el.textContent = orig;
+      } else {
+        el.textContent = orig;
+      }
+    }
+    function onBlur() { finish(true); }
+    function onKey(ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); finish(true); }
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+    }
+    el.addEventListener('blur', onBlur);
+    el.addEventListener('keydown', onKey);
+  });
+
+  return {
+    addStep: addStep,
+    exportPNG: exportPNG,
+    exportPDF: exportPDF,
+    reset: resetSteps
+  };
+})();
+</script>
+</body>
+</html>
